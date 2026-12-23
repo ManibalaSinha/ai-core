@@ -1,0 +1,19 @@
+services:
+  rag-api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      CHROMA_PATH: /data
+      HF_MODEL: ${HF_MODEL:-Qwen/Qwen2.5-0.5B-Instruct}
+      HF_HOME: /models
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
+      MAX_L2_DISTANCE: ${MAX_L2_DISTANCE:-1.2}
+      MAX_OUTPUT_TOKENS: ${MAX_OUTPUT_TOKENS:-96}
+    volumes:
+      - chroma-data:/data
+      - model-cache:/models
+
+volumes:
+  chroma-data:
+  model-cache:

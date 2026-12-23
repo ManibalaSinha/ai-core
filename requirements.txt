@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+pydantic>=2.7,<3
+langchain-chroma
+langchain-huggingface
+langchain-text-splitters
+sentence-transformers
+transformers
