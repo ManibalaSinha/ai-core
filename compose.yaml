@@ -1,19 +1,19 @@
-services:
-  rag-api:
-    build: .
-    ports:
-      - "8000:8000"
-    environment:
-      CHROMA_PATH: /data
-      HF_MODEL: ${HF_MODEL:-Qwen/Qwen2.5-0.5B-Instruct}
-      HF_HOME: /models
-      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
-      MAX_L2_DISTANCE: ${MAX_L2_DISTANCE:-1.2}
-      MAX_OUTPUT_TOKENS: ${MAX_OUTPUT_TOKENS:-96}
-    volumes:
-      - chroma-data:/data
-      - model-cache:/models
-
-volumes:
-  chroma-data:
-  model-cache:
+services:#Defines the services (containers) that Docker Compose will run.Where: At the top level of `docker-compose.yml`.Why: Your application may need multiple services, such as:* RAG API* PostgreSQL* Redis* ChromaDB
+  rag-api:#Name of your service.Where: Under `services:`.Why: Identifies your RAG application inside Docker Compose.
+    build: .#Tells Docker to build an image.
+Where: Inside the `rag-api` service.Why: The dot (`.`) means the current directory
+    ports:#Maps a port on your computer to a port inside the container.Where: Inside the `rag-api` service.Why: Allows you to access your API from outside Docker.
+      - "8000:8000"#host port : container port.
+    environment:#Defines environment variables.Where: Inside the `rag-api` service.Why: Supplies configuration values to your application when the container starts.
+      CHROMA_PATH: /data#Defines where ChromaDB stores its data.Where: Inside the Docker container.Why: ChromaDB needs a directory to store vector database information
+      HF_MODEL: ${HF_MODEL:-Qwen/Qwen2.5-0.5B-Instruct}# Specifies the Hugging Face language model.Where: Inside the Docker environment configuration.Why: Your RAG application needs an LLM (Large Language Model) to generate answers.
+      HF_HOME: /models#Defines the Hugging Face cache directory.Where: Inside the Docker container.Why: Hugging Face downloads model files and needs somewhere to store them.
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/all-MiniLM-L6-v2}#Specifies the embedding model.Where: Inside the Docker environment.Why: RAG needs to convert text into numerical vectors so it can search for relevant information.
+      MAX_L2_DISTANCE: ${MAX_L2_DISTANCE:-1.2}#Defines a maximum L2 distance threshold.Where: Inside the RAG application configuration.Why: Helps determine whether retrieved documents are sufficiently similar to the user's question.
+      MAX_OUTPUT_TOKENS: ${MAX_OUTPUT_TOKENS:-96}#Defines the maximum number of output tokens.Where: Inside the RAG application configuration.Why: Controls how much text the language model generates.setting of `96` limits the generated output to approximately 96 tokens, not necessarily 96 words.
+    volumes:#Defines persistent storage connections between Docker volumes and container directories.Where: Inside the `rag-api` service.Why: Container storage can disappear when a container is removed. Volumes preserve important data independently.
+      - chroma-data:/data#Connects a Docker volume named `chroma-data` to `/data` inside the container.Why: Preserves your ChromaDB database.
+      - model-cache:/models#Connects a Docker volume named `model-cache` to `/models`.Why: Preserves downloaded Hugging Face models.
+volumes:#Top-level volumes
+  chroma-data:#Stores ChromaDB data
+  model-cache:#Stores downloaded ML models
