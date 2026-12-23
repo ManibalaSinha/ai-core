@@ -1,9 +1,10 @@
-FROM python:3.12-slim
-WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
-RUN pip install --no-cache-dir -r requirements.txt
-COPY app.py .
-VOLUME /data
-EXPOSE 8000
+FROM python:3.12-slim#Specifies the base Docker image.Where: First instruction in the Dockerfile.Why: Your application needs Python to execute Python code. Instead of installing Python manually, Docker downloads an existing Python image.
+WORKDIR /app#Sets the working directory inside the container.Where: After selecting the base image.Why: Keeps your application files organized in one directory.
+COPY requirements.txt .#Copies `requirements.txt` from your project into the Docker image.Where: From your local project directory to `/app` inside the container.Why: Docker needs the dependency list before installing Python packages.
+RUN pip install --no-cache-dir torch#Installs PyTorch using CPU-compatible packages.Where: Inside the Docker image during the build process.Why: Your RAG application may use PyTorch to load and execute machine-learning models --index-url https://download.pytorch.org/whl/cpu
+RUN pip install --no-cache-dir -r#Installs all Python dependencies listed in `requirements.txt`.Where: Inside the Docker image.Why: Your application needs libraries to run. requirements.txt
+COPY app.py .#Copies your application source code into the Docker image.Where: From your project directory to `/app` inside the container.Why: Docker needs your Python application file to start the API.
+VOLUME /data#Declares `/data` as a volume mount point.Where: Inside the Docker image.Why: Your RAG application needs persistent storage for ChromaDB.
+EXPOSE 8000#Documents that your application listens on port 8000 inside the container.Where: In the Dockerfile.Why: Makes the intended container port clear to developers and Docker tooling.
 CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
+#Specifies the default command Docker executes when the container starts.Where: At the end of the Dockerfile.Why: Starts your FastAPI application using Uvicorn.
