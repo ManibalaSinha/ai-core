@@ -1,31 +1,31 @@
-import json
-import os
-import socket
-import statistics
-import subprocess
-import sys
-import tempfile
-import time
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+import json#mports JSON encoding/decoding support. Where: HTTP payload handling and result output. Why: converts Python dictionaries to JSON and parses API responses.
+import os# imports operating-system utilities. Where: environment setup and script path resolution. Why: copies environment variables and locates app.py.
+import socket# imports low-level networking support. Where: main(). Why: reserves an available local TCP port for the test server.
+import statistics#imports statistical functions. Where: RAG test reporting. Why: calculates mean latency and prompt-token usage.
+import subprocess#imports process management support. Where: main(). Why: starts and stops the Uvicorn server.
+import sys#imports Python runtime details. Where: server startup. Why: runs Uvicorn with the current Python interpreter.
+import tempfile# imports temporary-file and directory support. Where: main(). Why: isolates Chroma storage and server logs.
+import time# imports sleep and timing support. Where: startup polling. Why: waits one second between server availability checks.
+from urllib.error import HTTPError, URLError#imports HTTP/request error types. Where: request(). Why: handles API HTTP failures and connection errors.
+from urllib.request import Request, urlopen# imports standard HTTP client functions. Where: request(). Why: sends HTTP requests without third-party dependencies.
 
 
-def request(base: str, path: str, payload: dict | None = None) -> tuple[int, dict]:
-    data = json.dumps(payload).encode() if payload is not None else None
-    req = Request(
-        base + path,
-        data=data,
-        headers={"content-type": "application/json"},
-        method="POST" if data is not None else "GET",
+def request(base: str, path: str, payload: dict | None = None) -> tuple[int, dict]:#defines a typed HTTP helper. Where: module level. Why: centralizes request creation and JSON response handling.
+    data = json.dumps(payload).encode() if payload is not None else None#serializes an optional payload. Where: request(). Why: converts dictionaries to JSON bytes for POST requests and leaves GET requests without a body.
+    req = Request(#begins construction of the HTTP request. Where: request(). Why: applies the URL, body, headers, and method together.
+        base + path,#combines server address and route. Where: Request. Why: produces a complete endpoint URL.
+        data=data,#attaches the JSON request body. Where: Request. Why: supplies POST payload data.
+        headers={"content-type": "application/json"},#declares JSON content. Where: Request. Why: tells FastAPI how to interpret the body.
+        method="POST" if data is not None else "GET",#chooses HTTP method automatically. Where: Request. Why: payload requests use POST; metadata or health checks use GET.
     )
-    try:
-        with urlopen(req, timeout=300) as response:
-            return response.status, json.load(response)
-    except HTTPError as error:
-        return error.code, json.loads(error.read())
+    try:#begins HTTP exception handling.
+        with urlopen(req, timeout=300) as response:#sends the request and opens its response. Where: request(). Why: waits up to 300 seconds and closes the connection automatically.
+            return response.status, json.load(response)#returns status and parsed JSON. Where: successful requests. Why: gives the caller both HTTP status and response data.
+    except HTTPError as error:#catches application-level HTTP errors. Where: request(). Why: FastAPI validation or endpoint failures can still return structured JSON.
+        return error.code, json.loads(error.read())#returns HTTP status and error JSON. Where: error handling. Why: lets assertions verify statuses such as 422.
 
 
-def require(condition: bool, message: str) -> None:
+def require(condition: bool, message: str) -> None:#defines a smoke-test assertion helper. Where: module level. Why: converts failed expectations into clear runtime errors.
     if not condition:
         raise RuntimeError(message)
 
