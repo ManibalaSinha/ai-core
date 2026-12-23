@@ -26,22 +26,22 @@ def request(base: str, path: str, payload: dict | None = None) -> tuple[int, dic
 
 
 def require(condition: bool, message: str) -> None:#defines a smoke-test assertion helper. Where: module level. Why: converts failed expectations into clear runtime errors.
-    if not condition:
-        raise RuntimeError(message)
+    if not condition:#checks whether the expectation failed.
+        raise RuntimeError(message)#raises an explicit test failure. Where: require(). Why: stops the smoke test with a useful diagnosis.
 
 
-def main() -> None:
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        port = listener.getsockname()[1]
+def main() -> None:#defines the test entry point. Where: module level. Why: starts and coordinates the complete smoke test.
+    with socket.socket() as listener:#creates a temporary socket and closes it afterward.
+        listener.bind(("127.0.0.1", 0))#requests an automatically selected loopback port. Where: test setup. Why: avoids a fixed, potentially occupied port.
+        port = listener.getsockname()[1]#retrieves the selected port number. Where: test setup. Why: supplies the port to Uvicorn.
 
-    with tempfile.TemporaryDirectory(prefix="rag-smoke-") as chroma_path:
-        env = os.environ.copy()
-        env["CHROMA_PATH"] = chroma_path
-        log = tempfile.TemporaryFile(mode="w+t")
-        server = subprocess.Popen(
+    with tempfile.TemporaryDirectory(prefix="rag-smoke-") as chroma_path:#creates isolated temporary storage. Where: test setup. Why: prevents smoke-test documents from modifying real Chroma data.
+        env = os.environ.copy()#copies the current environment. Where: test setup. Why: preserves existing configuration while adding test overrides.
+        env["CHROMA_PATH"] = chroma_path#points the app at temporary storage. Where: server environment. Why: keeps document and embedding data isolated to this test run.
+        log = tempfile.TemporaryFile(mode="w+t")#creates a temporary readable/writable log file. Where: server setup. Why: captures startup and runtime output.
+        server = subprocess.Popen(#starts Uvicorn as a child process. Where: test setup. Why: runs the real FastAPI app for end-to-end testing.
             [
-                sys.executable,
+                sys.executable,#defines the server command. Where: Popen. Why: launches app:app on the selected loopback port using the active Python interpreter.
                 "-m",
                 "uvicorn",
                 "app:app",
@@ -50,45 +50,47 @@ def main() -> None:
                 "--port",
                 str(port),
             ],
-            cwd=os.path.dirname(os.path.abspath(__file__)),
-            env=env,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            text=True,
+            cwd=os.path.dirname(os.path.abspath(__file__)),#sets the child process working directory. Where: server startup. Why: ensures app.py is found relative to smoke_test.py.
+            env=env,#passes the prepared environment to Uvicorn.
+
+
+            stdout=log,#redirects server standard output to the log file.
+            stderr=subprocess.STDOUT,#combines stderr with stdout.
+            text=True,#configures text-mode process streams.
         )
-        base = f"http://127.0.0.1:{port}"
-        try:
-            for _ in range(600):
-                if server.poll() is not None:
-                    log.seek(0)
-                    raise RuntimeError(f"Uvicorn exited during startup:\n{log.read()[-4000:]}")
-                try:
-                    status, _ = request(base, "/openapi.json")
-                    if status == 200:
-                        break
-                except (URLError, TimeoutError):
+        base = f"http://127.0.0.1:{port}"#builds the API base URL. Where: test setup. Why: supplies a single address for subsequent requests.
+        try:#begins cleanup-safe test operations.
+            for _ in range(600):#allows up to 600 startup checks.
+                if server.poll() is not None:#checks whether Uvicorn exited early.
+                    log.seek(0)#moves to the beginning of the captured log.
+                    raise RuntimeError(f"Uvicorn exited during startup:\n{log.read()[-4000:]}")#reports startup failure with the final 4000 log characters.
+                try:# starts a startup-request exception block.
+                    status, _ = request(base, "/openapi.json")#requests the API schema. Where: startup polling. Why: a 200 response confirms the server is ready.
+                    if status == 200:#checks successful startup.
+                        break#exits the startup polling loop.
+                except (URLError, TimeoutError):#catches connection refusal and timeout conditions.
                     pass
-                time.sleep(1)
+                time.sleep(1)#waits one second before retrying.
             else:
                 raise TimeoutError("API did not start within 10 minutes")
-
-            documents = [
-                "Canberra is the capital city of Australia.",
+#Document ingestion tests
+            documents = [#declares three known-fact documents.
+                "Canberra is the capital city of Australia.",#stores a capital, octopus anatomy fact, and freezing-point fact. Where: test data. Why: creates distinct source documents for deterministic retrieval assertions.
                 "An adult octopus has three hearts.",
                 "Pure water freezes at zero degrees Celsius at standard atmospheric pressure.",
             ]
-            for text in documents:
-                status, result = request(base, "/documents", {"text": text})
-                require(status == 200 and result["chunks"] == 1, f"ingest failed: {result}")
-
-            cases = [
-                ("What is Australia's capital?", "canberra"),
+            for text in documents:#iterates over each document.
+                status, result = request(base, "/documents", {"text": text})#uploads a document through the API.
+                require(status == 200 and result["chunks"] == 1, f"ingest failed: {result}")#verifies successful ingestion. Where: /documents assertion. Why: each short document should produce exactly one chunk.
+#RAG retrieval tests
+            cases = [#declares question/expected-answer pairs.
+                ("What is Australia's capital?", "canberra"),#supplies one fact query and expected text for each source.
                 ("How many hearts does an octopus have?", "three hearts"),
                 ("At what temperature does pure water freeze?", "zero degrees celsius"),
             ]
-            for k in (1, 3):
-                results = []
-                for question, expected in cases:
+            for k in (1, 3):#supplies one fact query and expected text for each source.
+                results = []# initializes metrics collection.
+                for question, expected in cases:#iterates over the fact questions.
                     status, result = request(base, "/ask", {"question": question, "k": k})
                     require(status == 200, f"RAG request failed: {result}")
                     hit = any(expected in source.lower() for source in result["sources"])
