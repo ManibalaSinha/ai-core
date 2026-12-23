@@ -91,36 +91,37 @@ def main() -> None:#defines the test entry point. Where: module level. Why: star
             for k in (1, 3):#supplies one fact query and expected text for each source.
                 results = []# initializes metrics collection.
                 for question, expected in cases:#iterates over the fact questions.
-                    status, result = request(base, "/ask", {"question": question, "k": k})
-                    require(status == 200, f"RAG request failed: {result}")
-                    hit = any(expected in source.lower() for source in result["sources"])
-                    require(hit, f"expected source not retrieved for: {question}")
+                    status, result = request(base, "/ask", {"question": question, "k": k})#sends a RAG request with the current retrieval count
+                    require(status == 200, f"RAG request failed: {result}")#verifies successful API processing.
+
+                    hit = any(expected in source.lower() for source in result["sources"])#checks retrieved source text for the expected fact. Where: RAG result validation. Why: confirms the correct document was retrieved rather than only checking that the request succeeded.
+
+                    require(hit, f"expected source not retrieved for: {question}")#fails when the expected source is absent.
                     require(
-                        result["metrics"]["prompt_tokens"] <= 2000,
+                        result["metrics"]["prompt_tokens"] <= 2000,#verifies prompt token usage.
                         "prompt exceeded the configured input-token budget",
                     )
                     require(
                         result["metrics"]["completion_tokens"]
-                        <= int(env.get("MAX_OUTPUT_TOKENS", "96")),
+                        <= int(env.get("MAX_OUTPUT_TOKENS", "96")),#verifies generated completion length. Where: metrics assertion. Why: uses `MAX_OUTPUT_TOKENS` or the same default of 96.
                         "completion exceeded the configured output-token budget",
                     )
-                    results.append(result["metrics"])
-                print(json.dumps({
-                    "k": k,
-                    "source_hit_rate": 1.0,
-                    "mean_latency_ms": round(statistics.mean(row["latency_ms"] for row in results), 2),
-                    "mean_prompt_tokens": round(statistics.mean(row["prompt_tokens"] for row in results), 2),
+                    results.append(result["metrics"])#stores metrics for aggregate reporting.
+                print(json.dumps({#begins JSON-formatted summary output.
+                    "k": k,#reports the current retrieval count.
+                    "source_hit_rate": 1.0,#reports a perfect retrieval hit rate.
+                    "mean_latency_ms": round(statistics.mean(row["latency_ms"] for row in results), 2),#calculates average latency across the three questions.
+                    "mean_prompt_tokens": round(statistics.mean(row["prompt_tokens"] for row in results), 2),#calculates average prompt size.
                 }))
-
+## Additional mode and validation tests
             status, result = request(
                 base, "/ask", {"question": "What is two plus two?", "mode": "direct"}
-            )
-            require(status == 200 and result["metrics"]["retrieved_chunks"] == 0, "direct mode failed")
-
+            )#sends a direct-mode request. Where: `/ask` test. Why: verifies direct answering works without retrieval.
+            require(status == 200 and result["metrics"]["retrieved_chunks"] == 0, "direct mode failed")#validates direct mode and confirms zero retrieved chunks.
             status, result = request(
                 base, "/ask", {"question": "What is the chemical formula for ozone?"}
-            )
-            require(
+            )#sends an unrelated question in default RAG mode.
+            require(#verifies irrelevant-query rejection. Where: result assertion. Why: requires HTTP success, zero retrieved chunks, and an answer beginning with “I don't know”.
                 status == 200
                 and result["metrics"]["retrieved_chunks"] == 0
                 and result["answer"].startswith("I don't know"),
@@ -129,21 +130,21 @@ def main() -> None:#defines the test entry point. Where: module level. Why: star
 
             status, result = request(
                 base, "/documents", {"text": "A sentence about chunking. " * 100}
-            )
-            require(status == 200 and result["chunks"] > 1, "long document was not chunked")
-            status, _ = request(base, "/documents", {"text": "   "})
-            require(status == 422, "blank document was not rejected")
-            print("PASS: direct mode, irrelevant-query rejection, chunking, and blank-input validation")
-        finally:
-            if server.poll() is None:
-                server.terminate()
-                try:
-                    server.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    server.kill()
-                    server.wait()
-            log.close()
+            )#uploads a document whose text repeats 100 times.
+            require(status == 200 and result["chunks"] > 1, "long document was not chunked")#confirms the repeated text exceeds one chunk.
+            status, _ = request(base, "/documents", {"text": "   "})#uploads whitespace-only text.
+            require(status == 422, "blank document was not rejected")#verifies blank-input validation.
+            print("PASS: direct mode, irrelevant-query rejection, chunking, and blank-input validation")#prints success after every remaining smoke test passes.
+        finally:#begins unconditional cleanup.
+            if server.poll() is None:#checks whether Uvicorn is still running.
+                server.terminate()#sends a graceful termination request.
+                try:#begins bounded shutdown waiting.
+                    server.wait(timeout=10)#waits up to ten seconds for process exit.
+                except subprocess.TimeoutExpired:#catches timeout after graceful termination.
+                    server.kill()#force-kills Uvicorn.
+                    server.wait()#blocks until the child process exits and reaps it from the operating system's process table.
+            log.close()#closes the temporary server log file.
 
 
-if __name__ == "__main__":
-    main()
+if __name__ == "__main__":#checks whether this file was run directly.
+    main()#invokes the smoke test when executed with `python smoke_test.py`.
