@@ -8,8 +8,6 @@ import tempfile# imports temporary-file and directory support. Where: main(). Wh
 import time# imports sleep and timing support. Where: startup polling. Why: waits one second between server availability checks.
 from urllib.error import HTTPError, URLError#imports HTTP/request error types. Where: request(). Why: handles API HTTP failures and connection errors.
 from urllib.request import Request, urlopen# imports standard HTTP client functions. Where: request(). Why: sends HTTP requests without third-party dependencies.
-
-
 def request(base: str, path: str, payload: dict | None = None) -> tuple[int, dict]:#defines a typed HTTP helper. Where: module level. Why: centralizes request creation and JSON response handling.
     data = json.dumps(payload).encode() if payload is not None else None#serializes an optional payload. Where: request(). Why: converts dictionaries to JSON bytes for POST requests and leaves GET requests without a body.
     req = Request(#begins construction of the HTTP request. Where: request(). Why: applies the URL, body, headers, and method together.
@@ -23,18 +21,13 @@ def request(base: str, path: str, payload: dict | None = None) -> tuple[int, dic
             return response.status, json.load(response)#returns status and parsed JSON. Where: successful requests. Why: gives the caller both HTTP status and response data.
     except HTTPError as error:#catches application-level HTTP errors. Where: request(). Why: FastAPI validation or endpoint failures can still return structured JSON.
         return error.code, json.loads(error.read())#returns HTTP status and error JSON. Where: error handling. Why: lets assertions verify statuses such as 422.
-
-
 def require(condition: bool, message: str) -> None:#defines a smoke-test assertion helper. Where: module level. Why: converts failed expectations into clear runtime errors.
     if not condition:#checks whether the expectation failed.
         raise RuntimeError(message)#raises an explicit test failure. Where: require(). Why: stops the smoke test with a useful diagnosis.
-
-
 def main() -> None:#defines the test entry point. Where: module level. Why: starts and coordinates the complete smoke test.
     with socket.socket() as listener:#creates a temporary socket and closes it afterward.
         listener.bind(("127.0.0.1", 0))#requests an automatically selected loopback port. Where: test setup. Why: avoids a fixed, potentially occupied port.
         port = listener.getsockname()[1]#retrieves the selected port number. Where: test setup. Why: supplies the port to Uvicorn.
-
     with tempfile.TemporaryDirectory(prefix="rag-smoke-") as chroma_path:#creates isolated temporary storage. Where: test setup. Why: prevents smoke-test documents from modifying real Chroma data.
         env = os.environ.copy()#copies the current environment. Where: test setup. Why: preserves existing configuration while adding test overrides.
         env["CHROMA_PATH"] = chroma_path#points the app at temporary storage. Where: server environment. Why: keeps document and embedding data isolated to this test run.
@@ -42,18 +35,10 @@ def main() -> None:#defines the test entry point. Where: module level. Why: star
         server = subprocess.Popen(#starts Uvicorn as a child process. Where: test setup. Why: runs the real FastAPI app for end-to-end testing.
             [
                 sys.executable,#defines the server command. Where: Popen. Why: launches app:app on the selected loopback port using the active Python interpreter.
-                "-m",
-                "uvicorn",
-                "app:app",
-                "--host",
-                "127.0.0.1",
-                "--port",
-                str(port),
+                "-m",  "uvicorn",   "app:app",    "--host",   "127.0.0.1",   "--port",   str(port),
             ],
             cwd=os.path.dirname(os.path.abspath(__file__)),#sets the child process working directory. Where: server startup. Why: ensures app.py is found relative to smoke_test.py.
             env=env,#passes the prepared environment to Uvicorn.
-
-
             stdout=log,#redirects server standard output to the log file.
             stderr=subprocess.STDOUT,#combines stderr with stdout.
             text=True,#configures text-mode process streams.
@@ -93,9 +78,7 @@ def main() -> None:#defines the test entry point. Where: module level. Why: star
                 for question, expected in cases:#iterates over the fact questions.
                     status, result = request(base, "/ask", {"question": question, "k": k})#sends a RAG request with the current retrieval count
                     require(status == 200, f"RAG request failed: {result}")#verifies successful API processing.
-
                     hit = any(expected in source.lower() for source in result["sources"])#checks retrieved source text for the expected fact. Where: RAG result validation. Why: confirms the correct document was retrieved rather than only checking that the request succeeded.
-
                     require(hit, f"expected source not retrieved for: {question}")#fails when the expected source is absent.
                     require(
                         result["metrics"]["prompt_tokens"] <= 2000,#verifies prompt token usage.
@@ -127,7 +110,6 @@ def main() -> None:#defines the test entry point. Where: module level. Why: star
                 and result["answer"].startswith("I don't know"),
                 "unrelated query was not rejected",
             )
-
             status, result = request(
                 base, "/documents", {"text": "A sentence about chunking. " * 100}
             )#uploads a document whose text repeats 100 times.
@@ -144,7 +126,5 @@ def main() -> None:#defines the test entry point. Where: module level. Why: star
                     server.kill()#force-kills Uvicorn.
                     server.wait()#blocks until the child process exits and reaps it from the operating system's process table.
             log.close()#closes the temporary server log file.
-
-
 if __name__ == "__main__":#checks whether this file was run directly.
     main()#invokes the smoke test when executed with `python smoke_test.py`.
